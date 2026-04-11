@@ -1,47 +1,51 @@
 # Bank Account Management System
 
 ## Overview
-This is a comprehensive Bank Account Management System built using **VB.NET**, **Windows Forms**, and **SQL Server (LocalDB)**. It adheres to a strict 3-Layer Architecture (Presentation, Business Logic, and Data Access Layers) and applies Object-Oriented Programming (OOP) principles.
+This is a professional-grade Bank Account Management System built using **VB.NET**, **Windows Forms**, and **SQL Server (LocalDB)**. It follows a clean 3-Layer Architecture (Presentation, Business Logic, and Data Access Layers) to ensure high scalability, maintenance, and security.
 
-## Features
-- **Authentication**: Secure login with SHA-256 hashed passwords.
-- **Role-based Access**: Differentiates between 'Admin' and 'Employee' logic boundaries.
-- **Account Management**: Create, update, delete, and view bank accounts.
+## New Features (v2.0)
+- **Advanced Billing Module**: 
+    - Admins can issue official bills (Utility, Internet, Maintenance) to customers.
+    - Customers can track their unpaid bills and pay by unique **Bill ID**.
+- **Enhanced Loan System**: 
+    - Admin approval workflow for requested loans.
+    - Automatic balance injection upon loan approval labeled as **"Loan Payout"**.
+- **Refined Security**: Complete migration to **Parameterized Queries** and **SHA-256 Hashing** for all modules.
+- **Robust Database Initialization**: Self-healing database that automatically updates itself if tables (like `Bills` or `Loans`) are missing.
+
+## Core Features
+- **Authentication**: Secure login with Role-based Access (Admin, Employee, Customer).
+- **Account Management**: Create, update, and cascading delete for bank accounts (deletes history/loans automatically).
 - **Transactions**: Process Deposits, Withdrawals, and inter-account Transfers safely.
-- **History**: Search transaction logs using Account ID and Date Ranges.
-- **Security**: Parameterized SQL queries to prevent SQL Injection.
+- **Reporting**: Advanced history search using Date Ranges and Transaction Types.
 
 ## Prerequisites
-- .NET 8.0 SDK (or later) or .NET 6.0 SDK based on your installation.
+- .NET 8.0 SDK / .NET 10.0 (Windows version).
 - Visual Studio 2022 or VS Code.
-- LocalDB installed with SQL Server Express (Usually comes by default with Visual Studio's Data storage and processing workload).
+- SQL Server LocalDB (Standard with Visual Studio installation).
 
 ## How to Run
 
-### Option 1: Using Visual Studio
-1. Open the `.vbproj` file in Visual Studio.
-2. Ensure the startup object/form is set to `Presentation.LoginForm`.
-3. Press `F5` to build and run the application.
-4. The database (`BankAccountSystem`) and tables will automatically be initialized on the first run via `DatabaseHelper`.
-
-### Option 2: Using the Command Line (.NET CLI)
-1. Open up a terminal/command prompt.
-2. Navigate to the project root directory where `BankAccountManagement.vbproj` is located.
-3. Run the following command:
-   ```bash
+### Command Line (.NET CLI)
+1. Open a terminal in the project root.
+2. Run the command:
+   ```powershell
    dotnet run
    ```
-4. The application will start and initialize the database if it isn't already created.
+3. The application will launch. The database `BankAccountSystem` will be created and initialized automatically on the first run.
 
 ## Default Credentials
-Upon the first run, the database is seeded with a default Admin account:
-- **Username**: admin
-- **Password**: admin
+For initial access, use the seeded administrator account:
+- **Username**: `admin`
+- **Password**: `admin`
 
 ## Database Architecture
-The application uses SQL Server (LocalDB) to store data locally. The schema is stored in `database_setup.sql` which the application executes automatically on first launch if the `BankAccountSystem` database does not exist.
+The system uses **SQL Server (LocalDB)** with a relational schema:
+1. `Users`: System administrators and bank staff.
+2. `Accounts`: Customer financial profiles and balances.
+3. `Transactions`: Comprehensive audit log for all money movements.
+4. `Loans`: Tracking for loan requests, amounts, and statuses.
+5. `Bills`: Management of utility and service invoices issued to customers.
 
-**Tables Included:**
-1. `Users`: Stores login credentials and roles.
-2. `Accounts`: Stores basic account information and balance.
-3. `Transactions`: Logs all money activities linked to an Account.
+## Developer Support
+Created and maintained as a part of the Advanced Banking Software project.
