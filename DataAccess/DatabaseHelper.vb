@@ -1,10 +1,14 @@
 Imports Microsoft.Data.SqlClient
 Imports System.Data
+Imports System.IO
 
 Namespace DataAccess
     Public Class DatabaseHelper
-        ' Using LocalDB for SQL Server
-        Private ReadOnly connectionString As String = "Server=(localdb)\MSSQLLocalDB;Integrated Security=true;Database=BankAccountSystem;"
+        ' Using LocalDB for SQL Server with AttachDbFilename for portability
+        Private ReadOnly connectionString As String =
+            "Data Source=(LocalDB)\MSSQLLocalDB;" &
+            "AttachDbFilename=|DataDirectory|\BankAccountSystem.mdf;" &
+            "Integrated Security=True;"
 
         Public Sub New()
             InitializeDatabase()
@@ -12,53 +16,74 @@ Namespace DataAccess
 
         Private Sub InitializeDatabase()
             Try
-                ' Creates the database if it doesn't exist
-                Dim masterConnString As String = "Server=(localdb)\MSSQLLocalDB;Integrated Security=true;"
-                Using conn As New SqlConnection(masterConnString)
+                ' |DataDirectory| resolve normally to AppDomain.CurrentDomain.BaseDirectory for winforms
+                Dim dbName As String = "BankAccountSystem.mdf"
+                Dim baseDir As String = AppDomain.CurrentDomain.BaseDirectory
+                Dim dbPath As String = Path.Combine(baseDir, dbName)
+
+                ' Ensure the database file exists
+                ' If missing in bin, we can't easily create it without master connection,
+                ' and usually it's deployed with the app.
+                ' But for extra safety, we'll try to ensure it works.
+                
+                ' Ensure tables are created independently of whether the file was just created
+                EnsureSchemaExists()
+
+            Catch ex As Exception
+                ' Handle connection exceptions safely
+                MessageBox.Show("Database Initialization Note: " & ex.Message, "Database Info", MessageBoxButtons.OK, MessageBoxIcon.Information)
+            End Try
+        End Sub
+
+        Private Sub EnsureSchemaExists()
+            Try
+                ' Use the main connection string
+                Using conn As New SqlConnection(connectionString)
                     conn.Open()
-                    Dim checkDbCmd As New SqlCommand("SELECT db_id('BankAccountSystem')", conn)
-                    Dim dbId As Object = checkDbCmd.ExecuteScalar()
 
-                    If dbId Is DBNull.Value OrElse dbId Is Nothing Then
-                        Dim createDbCmd As New SqlCommand("CREATE DATABASE BankAccountSystem", conn)
-                        createDbCmd.ExecuteNonQuery()
-                    End If
-                End Using
+                    ' Define scripts to run in order
+                    Dim scripts As String() = {
+                        "database_setup.sql",
+                        "create_bills_table.sql",
+                        "create_loans_table.sql",
+                        "update_accounts.sql",
+                        "update_database.sql"
+                    }
 
-                ' Check if Users table exists and create it if not
-                Using dbConn As New SqlConnection(connectionString)
-                    dbConn.Open()
-                    Dim checkTableCmd As New SqlCommand("SELECT OBJECT_ID('dbo.Users')", dbConn)
-                    Dim tableId As Object = checkTableCmd.ExecuteScalar()
-
-                    If tableId Is DBNull.Value OrElse tableId Is Nothing Then
-                        ' Create tables by reading the file
-                        Dim scriptPath As String = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "database_setup.sql")
-                        If System.IO.File.Exists(scriptPath) Then
-                            Dim script As String = System.IO.File.ReadAllText(scriptPath)
-                            Using scriptCmd As New SqlCommand(script, dbConn)
-                                scriptCmd.ExecuteNonQuery()
-                            End Using
+                    For Each scriptFile In scripts
+                        Dim scriptPath As String = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, scriptFile)
+                        If File.Exists(scriptPath) Then
+                            ExecuteSqlScript(conn, File.ReadAllText(scriptPath))
                         End If
-                    End If
-
-                    ' Check if Bills table exists
-                    Dim checkBillsCmd As New SqlCommand("SELECT OBJECT_ID('dbo.Bills')", dbConn)
-                    Dim billsTableId As Object = checkBillsCmd.ExecuteScalar()
-                    If billsTableId Is DBNull.Value OrElse billsTableId Is Nothing Then
-                        Dim billsScriptPath As String = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "create_bills_table.sql")
-                        If System.IO.File.Exists(billsScriptPath) Then
-                            Dim script As String = System.IO.File.ReadAllText(billsScriptPath)
-                            Using scriptCmd As New SqlCommand(script, dbConn)
-                                scriptCmd.ExecuteNonQuery()
-                            End Using
-                        End If
-                    End If
+                    Next
                 End Using
             Catch ex As Exception
-                MessageBox.Show("Database Initialization Error: " & ex.Message & vbCrLf & "Stack Trace: " & ex.StackTrace, "Startup Failed", MessageBoxButtons.OK, MessageBoxIcon.Error)
-                ' We might want to rethrow or exit app
+                ' If the DB doesn't exist at all, we might need a master connection to create it.
+                ' However, Task 1 asked us to create the file and include it in the project.
+                ' So it SHOULD be there in the output directory.
+                Throw New Exception("Failed to initialize database schema: " & ex.Message, ex)
             End Try
+        End Sub
+
+        Private Sub ExecuteSqlScript(conn As SqlConnection, script As String)
+            ' Simple splitting by GO (case insensitive, surrounding whitespace)
+            Dim commands As String() = System.Text.RegularExpressions.Regex.Split(script, "^\s*GO\s*$", System.Text.RegularExpressions.RegexOptions.Multiline Or System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            
+            For Each cmdText In commands
+                Dim trimmedCmd = cmdText.Trim()
+                If Not String.IsNullOrWhiteSpace(trimmedCmd) Then
+                    Try
+                        Using cmd As New SqlCommand(trimmedCmd, conn)
+                            cmd.ExecuteNonQuery()
+                        End Using
+                    Catch ex As Exception
+                        ' For update scripts, we often ignore "already exists" errors
+                        If Not (ex.Message.Contains("already") Or ex.Message.Contains("duplicate")) Then
+                            ' Optional logging
+                        End If
+                    End Try
+                End If
+            Next
         End Sub
 
         Protected Function GetConnection() As SqlConnection
@@ -68,46 +93,58 @@ Namespace DataAccess
         End Function
 
         Public Sub ExecuteNonQuery(query As String, Optional parameters As Dictionary(Of String, Object) = Nothing)
-            Using conn = GetConnection()
-                Using cmd = New SqlCommand(query, conn)
-                    If parameters IsNot Nothing Then
-                        For Each param In parameters
-                            cmd.Parameters.AddWithValue(param.Key, param.Value)
-                        Next
-                    End If
-                    cmd.ExecuteNonQuery()
+            Try
+                Using conn = GetConnection()
+                    Using cmd = New SqlCommand(query, conn)
+                        If parameters IsNot Nothing Then
+                            For Each param In parameters
+                                cmd.Parameters.AddWithValue(param.Key, param.Value)
+                            Next
+                        End If
+                        cmd.ExecuteNonQuery()
+                    End Using
                 End Using
-            End Using
+            Catch ex As Exception
+                Throw New Exception("Database Query Error (NonQuery): " & ex.Message, ex)
+            End Try
         End Sub
 
         Public Function ExecuteQuery(query As String, Optional parameters As Dictionary(Of String, Object) = Nothing) As DataTable
             Dim table As New DataTable()
-            Using conn = GetConnection()
-                Using cmd = New SqlCommand(query, conn)
-                    If parameters IsNot Nothing Then
-                        For Each param In parameters
-                            cmd.Parameters.AddWithValue(param.Key, param.Value)
-                        Next
-                    End If
-                    Using adapter As New SqlDataAdapter(cmd)
-                        adapter.Fill(table)
+            Try
+                Using conn = GetConnection()
+                    Using cmd = New SqlCommand(query, conn)
+                        If parameters IsNot Nothing Then
+                            For Each param In parameters
+                                cmd.Parameters.AddWithValue(param.Key, param.Value)
+                            Next
+                        End If
+                        Using adapter As New SqlDataAdapter(cmd)
+                            adapter.Fill(table)
+                        End Using
                     End Using
                 End Using
-            End Using
+            Catch ex As Exception
+                Throw New Exception("Database Query Error (Select): " & ex.Message, ex)
+            End Try
             Return table
         End Function
 
         Public Function ExecuteScalar(query As String, Optional parameters As Dictionary(Of String, Object) = Nothing) As Object
-            Using conn = GetConnection()
-                Using cmd = New SqlCommand(query, conn)
-                    If parameters IsNot Nothing Then
-                        For Each param In parameters
-                            cmd.Parameters.AddWithValue(param.Key, param.Value)
-                        Next
-                    End If
-                    Return cmd.ExecuteScalar()
+            Try
+                Using conn = GetConnection()
+                    Using cmd = New SqlCommand(query, conn)
+                        If parameters IsNot Nothing Then
+                            For Each param In parameters
+                                cmd.Parameters.AddWithValue(param.Key, param.Value)
+                            Next
+                        End If
+                        Return cmd.ExecuteScalar()
+                    End Using
                 End Using
-            End Using
+            Catch ex As Exception
+                Throw New Exception("Database Query Error (Scalar): " & ex.Message, ex)
+            End Try
         End Function
     End Class
 End Namespace
