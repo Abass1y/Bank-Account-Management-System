@@ -1,4 +1,6 @@
 Imports BankAccountManagement.BusinessLogic
+Imports System.IO
+
 
 Namespace Presentation
     Public Class LoginForm
@@ -36,12 +38,27 @@ Namespace Presentation
                 .BackColor = Drawing.Color.Navy
             }
 
+            ' Logo inside left panel
+            Dim picLogo As New PictureBox() With {
+                .Name = "picLogo",
+                .Size = New Drawing.Size(150, 150),
+                .Location = New Drawing.Point(75, 50),
+                .SizeMode = PictureBoxSizeMode.Zoom,
+                .BackColor = Drawing.Color.Transparent
+            }
+            
+            Dim logoPath As String = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "bank_logo.png")
+            If File.Exists(logoPath) Then
+                picLogo.Image = Drawing.Image.FromFile(logoPath)
+            End If
+            pnlLeft.Controls.Add(picLogo)
+
             ' Title inside left panel
             Dim lblAppTitle As New Label() With {
                 .Text = "Bank System",
                 .Font = New Drawing.Font("Segoe UI", 16, Drawing.FontStyle.Bold),
                 .ForeColor = Drawing.Color.White,
-                .Location = New Drawing.Point(50, 220),
+                .Location = New Drawing.Point(75, 210),
                 .AutoSize = True
             }
             pnlLeft.Controls.Add(lblAppTitle)
