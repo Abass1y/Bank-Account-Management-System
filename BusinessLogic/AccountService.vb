@@ -85,6 +85,57 @@ Namespace BusinessLogic
             Return Nothing
         End Function
 
+        ' Get total balance across all accounts
+        Public Function GetTotalBankBalance() As Decimal
+            Dim query As String = "SELECT SUM(Balance) FROM Accounts"
+            Dim result = dbHelper.ExecuteScalar(query)
+            If result Is DBNull.Value OrElse result Is Nothing Then Return 0
+            Return Convert.ToDecimal(result)
+        End Function
+
+        ' Get total number of accounts
+        Public Function GetTotalAccountCount() As Integer
+            Dim query As String = "SELECT COUNT(*) FROM Accounts"
+            Dim result = dbHelper.ExecuteScalar(query)
+            Return Convert.ToInt32(result)
+        End Function
+
+        ' Get most recent transactions (Global or for specific account)
+        Public Function GetRecentTransactions(limit As Integer, Optional accountID As Integer? = Nothing) As DataTable
+            Dim query As String = "SELECT TOP (@Limit) Date, Type as [Description], Amount, 'Completed' as Status FROM Transactions "
+            If accountID.HasValue Then
+                query &= " WHERE AccountID = @AccountID "
+            End If
+            query &= " ORDER BY Date DESC"
+
+            Dim parameters As New Dictionary(Of String, Object) From {
+                {"@Limit", limit}
+            }
+            If accountID.HasValue Then
+                parameters.Add("@AccountID", accountID.Value)
+            End If
+
+            Return dbHelper.ExecuteQuery(query, parameters)
+        End Function
+
+        ' Get monthly transaction totals for the last 6 months
+        Public Function GetMonthlyStats(Optional accountID As Integer? = Nothing) As DataTable
+            Dim query As String = "SELECT FORMAT(Date, 'MMM') as [Month], SUM(Amount) as Total " &
+                                 "FROM Transactions "
+            If accountID.HasValue Then
+                query &= " WHERE AccountID = @AccountID "
+            End If
+            query &= " GROUP BY FORMAT(Date, 'MMM'), MONTH(Date) " &
+                     " ORDER BY MONTH(Date) DESC"
+
+            Dim parameters As Dictionary(Of String, Object) = Nothing
+            If accountID.HasValue Then
+                parameters = New Dictionary(Of String, Object) From {{"@AccountID", accountID.Value}}
+            End If
+
+            Return dbHelper.ExecuteQuery(query, parameters)
+        End Function
+
         Private Function MapDataTableToAccounts(dt As DataTable) As List(Of Account)
             Dim accounts As New List(Of Account)()
             For Each row As DataRow In dt.Rows

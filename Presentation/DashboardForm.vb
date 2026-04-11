@@ -23,6 +23,10 @@ Namespace Presentation
         Private settingsForm As SettingsForm
         Private paymentsForm As PaymentsForm
         Private loansForm As LoansForm
+        
+        ' Services
+        Private accService As New BankAccountManagement.BusinessLogic.AccountService()
+        Private monthStats As DataTable
 
         Public Sub New(user As User)
             currentUser = user
@@ -147,22 +151,34 @@ Namespace Presentation
             }
 
             Dim isCust As Boolean = (currentUser.Role = "Customer")
-            Dim balanceVal As String = "$24,500.00"
+            Dim balanceVal As String = "$0.00"
             Dim secondBoxTitle As String = "Active Accounts"
-            Dim secondBoxVal As String = "12"
+            Dim secondBoxVal As String = "0"
             
-            If isCust Then
-                Try
-                    Dim accService As New BankAccountManagement.BusinessLogic.AccountService()
+            Try
+                If isCust Then
                     Dim acc = accService.GetAccount(currentUser.UserID)
                     If acc IsNot Nothing Then
-                        balanceVal = "$" & acc.Balance.ToString("0.00")
+                        balanceVal = "$" & acc.Balance.ToString("#,##0.00")
                         secondBoxTitle = "Account ID"
                         secondBoxVal = "#" & acc.AccountID.ToString()
+                        
+                        ' Load specific stats
+                        dgvRecentTransactions.DataSource = accService.GetRecentTransactions(5, acc.AccountID)
+                        monthStats = accService.GetMonthlyStats(acc.AccountID)
                     End If
-                Catch ex As Exception
-                End Try
-            End If
+                Else
+                    ' Admin/Employee View
+                    balanceVal = "$" & accService.GetTotalBankBalance().ToString("#,##0.00")
+                    secondBoxVal = accService.GetTotalAccountCount().ToString()
+                    
+                    ' Load global stats
+                    dgvRecentTransactions.DataSource = accService.GetRecentTransactions(5)
+                    monthStats = accService.GetMonthlyStats()
+                End If
+            Catch ex As Exception
+                ' Fallback if database is fresh
+            End Try
 
             Dim pnlTotalBalance As New Panel() With {
                 .Name = "pnlTotalBalance",
@@ -210,17 +226,6 @@ Namespace Presentation
                 .RowHeadersVisible = False,
                 .SelectionMode = DataGridViewSelectionMode.FullRowSelect
             }
-            
-            Dim dt As New System.Data.DataTable()
-            dt.Columns.Add("Date")
-            dt.Columns.Add("Description")
-            dt.Columns.Add("Amount")
-            dt.Columns.Add("Status")
-            dt.Rows.Add(DateTime.Now.ToString("yyyy-MM-dd"), "Deposit", "+$500", "Completed")
-            dt.Rows.Add(DateTime.Now.AddDays(-1).ToString("yyyy-MM-dd"), "Withdrawal", "-$100", "Completed")
-            dt.Rows.Add(DateTime.Now.AddDays(-3).ToString("yyyy-MM-dd"), "Transfer to A", "-$200", "Completed")
-            dgvRecentTransactions.DataSource = dt
-
             pnlDashboardContent.Controls.Add(dgvRecentTransactions)
         End Sub
 
@@ -235,20 +240,37 @@ Namespace Presentation
             g.DrawLine(penAxis, 50, 250, 600, 250)
             g.DrawLine(penAxis, 50, 50, 50, 250)
 
-            Dim points As Drawing.Point() = {
-                New Drawing.Point(100, 200),
-                New Drawing.Point(200, 150),
-                New Drawing.Point(300, 220),
-                New Drawing.Point(400, 100),
-                New Drawing.Point(500, 160)
-            }
-            Dim labels As String() = {"Jan", "Feb", "Mar", "Apr", "May"}
+            Dim points As New List(Of Drawing.Point)()
+            Dim labels As New List(Of String)()
+
+            If monthStats IsNot Nothing AndAlso monthStats.Rows.Count > 0 Then
+                ' Map data to chart points
+                Dim maxVal As Decimal = 1
+                For Each row As DataRow In monthStats.Rows
+                    If Convert.ToDecimal(row("Total")) > maxVal Then maxVal = Convert.ToDecimal(row("Total"))
+                Next
+
+                Dim itemWidth As Integer = 500 / monthStats.Rows.Count
+                For i As Integer = 0 To monthStats.Rows.Count - 1
+                    Dim val = Convert.ToDecimal(monthStats.Rows(i)("Total"))
+                    Dim x = 100 + (i * itemWidth)
+                    Dim y = 250 - (val / maxVal * 150) ' Scaling to fit axis
+                    points.Add(New Drawing.Point(x, y))
+                    labels.Add(monthStats.Rows(i)("Month").ToString())
+                Next
+            Else
+                ' Default dummy points so chart isn't empty on first run
+                points.AddRange({New Drawing.Point(100, 200), New Drawing.Point(200, 150), New Drawing.Point(300, 220)})
+                labels.AddRange({"Jan", "Feb", "Mar"})
+            End If
             
             Dim penLine As New Drawing.Pen(Drawing.Color.DodgerBlue, 3)
-            g.DrawLines(penLine, points)
+            If points.Count > 1 Then
+                g.DrawLines(penLine, points.ToArray())
+            End If
 
             Dim fontLabel As New Drawing.Font("Segoe UI", 10)
-            For i As Integer = 0 To points.Length - 1
+            For i As Integer = 0 To points.Count - 1
                 g.FillEllipse(Drawing.Brushes.DodgerBlue, points(i).X - 5, points(i).Y - 5, 10, 10)
                 g.DrawString(labels(i), fontLabel, Drawing.Brushes.Gray, points(i).X - 10, 260)
             Next
