@@ -1,92 +1,146 @@
 Imports BankAccountManagement.BusinessLogic
+Imports BankAccountManagement.Models
 
 Namespace Presentation
     Public Class TransactionForm
         Inherits Form
 
         Private transactionService As New TransactionService()
-        Private transactionType As String
+        Private currentUser As User
 
         ' UI Elements
-        Private lblTitle As Label
-        Private lblAccountID As Label
+        Private pnlMain As Panel
+        Private cmbType As ComboBox
         Private txtAccountID As TextBox
-        Private lblToAccountID As Label
         Private txtToAccountID As TextBox
-        Private lblAmount As Label
         Private txtAmount As TextBox
         Private btnSubmit As Button
 
-        Public Sub New(type As String)
-            transactionType = type
+        Public Sub New(title As String, user As User)
+            currentUser = user
             InitializeComponents()
+            If currentUser.CanPerformTransactions Then
+                ' default
+            End If
         End Sub
 
         Private Sub InitializeComponents()
-            Me.Text = $"{transactionType} Funds"
-            Me.Size = New Drawing.Size(400, 300)
-            Me.StartPosition = FormStartPosition.CenterParent
+            Me.Text = "Process Transactions"
+            Me.Size = New Drawing.Size(850, 650)
+            Me.BackColor = Drawing.Color.LightGray
+            Me.FormBorderStyle = FormBorderStyle.None
 
-            lblTitle = New Label() With {
-                .Text = transactionType,
-                .Font = New Drawing.Font("Arial", 14, Drawing.FontStyle.Bold),
-                .Location = New Drawing.Point(20, 10),
+            pnlMain = New Panel() With {
+                .Dock = DockStyle.Fill,
+                .BackColor = Drawing.Color.LightGray,
+                .Padding = New Padding(20)
+            }
+
+            Dim lblTitle As New Label() With {
+                .Text = "Process Transactions",
+                .Font = New Drawing.Font("Segoe UI", 16, Drawing.FontStyle.Bold),
+                .ForeColor = Drawing.Color.FromArgb(64, 64, 64),
+                .Location = New Drawing.Point(20, 20),
                 .AutoSize = True
             }
 
-            lblAccountID = New Label() With {
-                .Text = "Account ID:",
-                .Location = New Drawing.Point(20, 60),
+            Dim pnlInput As New Panel() With {
+                .Location = New Drawing.Point(20, 70),
+                .Size = New Drawing.Size(800, 350),
+                .BackColor = Drawing.Color.White
+            }
+
+            Dim lblSubTitle As New Label() With {
+                .Text = "New Transaction",
+                .Font = New Drawing.Font("Segoe UI", 12, Drawing.FontStyle.Bold),
+                .Location = New Drawing.Point(20, 20),
                 .AutoSize = True
             }
+
+            cmbType = New ComboBox() With {
+                .Font = New Drawing.Font("Segoe UI", 11),
+                .Location = New Drawing.Point(20, 70),
+                .Width = 250,
+                .DropDownStyle = ComboBoxStyle.DropDownList
+            }
+            cmbType.Items.Add("Deposit")
+            cmbType.Items.Add("Withdraw")
+            cmbType.Items.Add("Transfer")
+            cmbType.SelectedIndex = 0
+            AddHandler cmbType.SelectedIndexChanged, AddressOf CmbType_SelectedIndexChanged
 
             txtAccountID = New TextBox() With {
-                .Location = New Drawing.Point(150, 60),
-                .Width = 150
-            }
-
-            lblToAccountID = New Label() With {
-                .Text = "To Account ID:",
-                .Location = New Drawing.Point(20, 100),
-                .AutoSize = True,
-                .Visible = (transactionType = "Transfer")
+                .Font = New Drawing.Font("Segoe UI", 11),
+                .Location = New Drawing.Point(20, 120),
+                .Width = 250,
+                .PlaceholderText = "Account ID"
             }
 
             txtToAccountID = New TextBox() With {
-                .Location = New Drawing.Point(150, 100),
-                .Width = 150,
-                .Visible = (transactionType = "Transfer")
-            }
-
-            lblAmount = New Label() With {
-                .Text = "Amount:",
-                .Location = New Drawing.Point(20, 140),
-                .AutoSize = True
+                .Font = New Drawing.Font("Segoe UI", 11),
+                .Location = New Drawing.Point(290, 120),
+                .Width = 250,
+                .PlaceholderText = "Destination Account ID",
+                .Visible = False
             }
 
             txtAmount = New TextBox() With {
-                .Location = New Drawing.Point(150, 140),
-                .Width = 150
+                .Font = New Drawing.Font("Segoe UI", 11),
+                .Location = New Drawing.Point(20, 170),
+                .Width = 250,
+                .PlaceholderText = "Amount (e.g. 100)"
             }
 
             btnSubmit = New Button() With {
-                .Text = "Submit " & transactionType,
-                .Location = New Drawing.Point(150, 190),
-                .Width = 150
+                .Text = "Submit Transaction",
+                .Font = New Drawing.Font("Segoe UI", 10, Drawing.FontStyle.Bold),
+                .BackColor = Drawing.Color.Navy,
+                .ForeColor = Drawing.Color.White,
+                .FlatStyle = FlatStyle.Flat,
+                .Location = New Drawing.Point(20, 230),
+                .Size = New Drawing.Size(250, 40),
+                .Cursor = Cursors.Hand
             }
+            btnSubmit.FlatAppearance.BorderSize = 0
             AddHandler btnSubmit.Click, AddressOf BtnSubmit_Click
 
-            Me.Controls.Add(lblTitle)
-            Me.Controls.Add(lblAccountID)
-            Me.Controls.Add(txtAccountID)
-            Me.Controls.Add(lblToAccountID)
-            Me.Controls.Add(txtToAccountID)
-            Me.Controls.Add(lblAmount)
-            Me.Controls.Add(txtAmount)
-            Me.Controls.Add(btnSubmit)
+            pnlInput.Controls.Add(lblSubTitle)
+            pnlInput.Controls.Add(cmbType)
+            pnlInput.Controls.Add(txtAccountID)
+            pnlInput.Controls.Add(txtToAccountID)
+            pnlInput.Controls.Add(txtAmount)
+            pnlInput.Controls.Add(btnSubmit)
+
+            pnlMain.Controls.Add(lblTitle)
+            pnlMain.Controls.Add(pnlInput)
+
+            ' If user doesn't have permissions, disable everything over visual layer
+            If Not currentUser.CanPerformTransactions Then
+                Dim lblBlock As New Label() With {
+                    .Text = "You do not have permission to process transactions.",
+                    .Font = New Drawing.Font("Segoe UI", 18, Drawing.FontStyle.Bold),
+                    .ForeColor = Drawing.Color.Crimson,
+                    .Dock = DockStyle.Fill,
+                    .TextAlign = Drawing.ContentAlignment.MiddleCenter
+                }
+                pnlMain.Controls.Clear()
+                pnlMain.Controls.Add(lblBlock)
+            End If
+
+            Me.Controls.Add(pnlMain)
+        End Sub
+
+        Private Sub CmbType_SelectedIndexChanged(sender As Object, e As EventArgs)
+            If cmbType.SelectedItem.ToString() = "Transfer" Then
+                txtToAccountID.Visible = True
+            Else
+                txtToAccountID.Visible = False
+                txtToAccountID.Clear()
+            End If
         End Sub
 
         Private Sub BtnSubmit_Click(sender As Object, e As EventArgs)
+            Dim tType As String = cmbType.SelectedItem.ToString()
             Dim accountIDStr As String = txtAccountID.Text.Trim()
             Dim amountStr As String = txtAmount.Text.Trim()
             Dim accountID As Integer
@@ -103,15 +157,15 @@ Namespace Presentation
             End If
 
             Try
-                If transactionType = "Deposit" Then
+                If tType = "Deposit" Then
                     transactionService.Deposit(accountID, amount)
                     MessageBox.Show("Deposit successful.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
-                ElseIf transactionType = "Withdraw" Then
+                ElseIf tType = "Withdraw" Then
                     transactionService.Withdraw(accountID, amount)
                     MessageBox.Show("Withdrawal successful.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
 
-                ElseIf transactionType = "Transfer" Then
+                ElseIf tType = "Transfer" Then
                     Dim toAccountIDStr As String = txtToAccountID.Text.Trim()
                     Dim toAccountID As Integer
 
@@ -124,7 +178,10 @@ Namespace Presentation
                     MessageBox.Show("Transfer successful.", "Success", MessageBoxButtons.OK, MessageBoxIcon.Information)
                 End If
 
-                Me.Close()
+                txtAccountID.Clear()
+                txtToAccountID.Clear()
+                txtAmount.Clear()
+
             Catch ex As Exception
                 MessageBox.Show("Transaction failed: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
             End Try

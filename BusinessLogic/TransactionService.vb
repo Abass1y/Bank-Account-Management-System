@@ -8,7 +8,7 @@ Namespace BusinessLogic
         Private ReadOnly accountService As New AccountService()
 
         ' Deposit Money
-        Public Sub Deposit(accountID As Integer, amount As Decimal)
+        Public Sub Deposit(accountID As Integer, amount As Decimal, Optional type As String = "Deposit")
             If amount <= 0 Then
                 Throw New ArgumentException("Amount must be greater than zero.")
             End If
@@ -17,11 +17,11 @@ Namespace BusinessLogic
             If currentAccount Is Nothing Then Throw New Exception("Account not found.")
 
             Dim newBalance As Decimal = currentAccount.Balance + amount
-            UpdateBalanceAndRecordTransaction(accountID, "Deposit", amount, newBalance)
+            UpdateBalanceAndRecordTransaction(accountID, type, amount, newBalance)
         End Sub
 
         ' Withdraw Money
-        Public Sub Withdraw(accountID As Integer, amount As Decimal)
+        Public Sub Withdraw(accountID As Integer, amount As Decimal, Optional type As String = "Withdraw")
             If amount <= 0 Then
                 Throw New ArgumentException("Amount must be greater than zero.")
             End If
@@ -34,7 +34,7 @@ Namespace BusinessLogic
             End If
 
             Dim newBalance As Decimal = currentAccount.Balance - amount
-            UpdateBalanceAndRecordTransaction(accountID, "Withdraw", amount, newBalance)
+            UpdateBalanceAndRecordTransaction(accountID, type, amount, newBalance)
         End Sub
 
         ' Transfer Money

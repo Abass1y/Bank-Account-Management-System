@@ -5,17 +5,28 @@ Imports System.Data
 Namespace BusinessLogic
     Public Class AccountService
         Private ReadOnly dbHelper As New DatabaseHelper()
+        Private ReadOnly authService As New AuthService()
 
         ' Create a new account
-        Public Function CreateAccount(fullName As String, initialBalance As Decimal) As Integer
-            If initialBalance < 0 Then
+        Public Function CreateAccount(account As Account, password As String) As Integer
+            If account.Balance < 0 Then
                 Throw New ArgumentException("Initial balance cannot be negative.")
             End If
 
-            Dim query As String = "INSERT INTO Accounts (FullName, Balance) VALUES (@FullName, @Balance); SELECT SCOPE_IDENTITY();"
+            Dim hashedPassword As String = Nothing
+            If Not String.IsNullOrEmpty(password) Then
+                hashedPassword = authService.HashPassword(password)
+            End If
+
+            Dim query As String = "INSERT INTO Accounts (FullName, Balance, Username, PasswordHash, Email, PhoneNumber, Address) VALUES (@FullName, @Balance, @Username, @PasswordHash, @Email, @PhoneNumber, @Address); SELECT SCOPE_IDENTITY();"
             Dim parameters As New Dictionary(Of String, Object) From {
-                {"@FullName", fullName},
-                {"@Balance", initialBalance}
+                {"@FullName", account.FullName},
+                {"@Balance", account.Balance},
+                {"@Username", If(String.IsNullOrEmpty(account.Username), DBNull.Value, account.Username)},
+                {"@PasswordHash", If(String.IsNullOrEmpty(hashedPassword), DBNull.Value, hashedPassword)},
+                {"@Email", If(String.IsNullOrEmpty(account.Email), DBNull.Value, account.Email)},
+                {"@PhoneNumber", If(String.IsNullOrEmpty(account.PhoneNumber), DBNull.Value, account.PhoneNumber)},
+                {"@Address", If(String.IsNullOrEmpty(account.Address), DBNull.Value, account.Address)}
             }
             Dim resultId = dbHelper.ExecuteScalar(query, parameters)
             Return Convert.ToInt32(resultId)
@@ -40,16 +51,25 @@ Namespace BusinessLogic
 
         ' Delete an account
         Public Sub DeleteAccount(accountID As Integer)
-            ' First delete related transactions
-            Dim query1 As String = "DELETE FROM Transactions WHERE AccountID = @AccountID"
             Dim parameters As New Dictionary(Of String, Object) From {
                 {"@AccountID", accountID}
             }
-            dbHelper.ExecuteNonQuery(query1, parameters)
 
-            ' Then delete the account
-            Dim query2 As String = "DELETE FROM Accounts WHERE AccountID = @AccountID"
-            dbHelper.ExecuteNonQuery(query2, parameters)
+            ' 1. Delete related loans
+            Dim queryLoans As String = "DELETE FROM Loans WHERE AccountID = @AccountID"
+            dbHelper.ExecuteNonQuery(queryLoans, parameters)
+
+            ' 2. Delete related bills
+            Dim queryBills As String = "DELETE FROM Bills WHERE CustomerID = @AccountID"
+            dbHelper.ExecuteNonQuery(queryBills, parameters)
+
+            ' 3. Delete related transactions
+            Dim queryTransactions As String = "DELETE FROM Transactions WHERE AccountID = @AccountID"
+            dbHelper.ExecuteNonQuery(queryTransactions, parameters)
+
+            ' 4. Then delete the account itself
+            Dim queryAccount As String = "DELETE FROM Accounts WHERE AccountID = @AccountID"
+            dbHelper.ExecuteNonQuery(queryAccount, parameters)
         End Sub
 
         ' Get account by ID
@@ -72,7 +92,12 @@ Namespace BusinessLogic
                     .AccountID = Convert.ToInt32(row("AccountID")),
                     .FullName = row("FullName").ToString(),
                     .Balance = Convert.ToDecimal(row("Balance")),
-                    .CreatedDate = Convert.ToDateTime(row("CreatedDate"))
+                    .CreatedDate = Convert.ToDateTime(row("CreatedDate")),
+                    .Username = If(IsDBNull(row("Username")), "", row("Username").ToString()),
+                    .PasswordHash = If(IsDBNull(row("PasswordHash")), "", row("PasswordHash").ToString()),
+                    .Email = If(IsDBNull(row("Email")), "", row("Email").ToString()),
+                    .PhoneNumber = If(IsDBNull(row("PhoneNumber")), "", row("PhoneNumber").ToString()),
+                    .Address = If(IsDBNull(row("Address")), "", row("Address").ToString())
                 })
             Next
             Return accounts
